@@ -7,6 +7,7 @@ macOS SwiftUI app for saved SSH connections and simple SCP file transfers.
 - Save server name, host, username, port, and SSH key path.
 - Open an interactive SSH session in macOS Terminal.
 - Upload local files or folders and download remote files or folders with recursive `scp` support. File and folder actions are shown separately in both directions.
+- For folder uploads, choose between sending the folder itself and sending only the items inside it. The transfer panel explains exactly where each choice lands on the remote server.
 - Prepare an upload by choosing a local file or folder, entering its absolute path or `~/` path, or dragging it onto the upload area; confirm the destination before transfer.
 - Set the remote upload location in the transfer panel, with examples for directories (trailing `/`) and file names.
 - Show timestamped SCP output and transfer results in a live log panel; logs stay in the current app session and are not written to disk.

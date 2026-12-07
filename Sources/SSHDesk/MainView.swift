@@ -149,6 +149,11 @@ private enum TransferDirection: Hashable {
     case download
 }
 
+private enum FolderUploadMode: Hashable {
+    case folder
+    case contents
+}
+
 private struct ConnectionDetail: View {
     let profile: ConnectionProfile
     let onEdit: () -> Void
@@ -158,6 +163,7 @@ private struct ConnectionDetail: View {
     @State private var localUploadPath = ""
     @State private var remoteUploadPath = "~/"
     @State private var pendingUploadURL: URL?
+    @State private var folderUploadMode: FolderUploadMode = .folder
     @State private var isDropTarget = false
     @State private var transferDirection: TransferDirection = .upload
     @State private var isTransferring = false
@@ -169,6 +175,17 @@ private struct ConnectionDetail: View {
     private var normalizedRemoteUploadPath: String {
         let path = remoteUploadPath.trimmingCharacters(in: .whitespacesAndNewlines)
         return path.isEmpty ? "~/" : path
+    }
+
+    private var pendingUploadIsDirectory: Bool {
+        guard let pendingUploadURL else { return false }
+        return (try? pendingUploadURL.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+    }
+
+    private var uploadDestinationPath: String {
+        let path = normalizedRemoteUploadPath
+        guard pendingUploadIsDirectory, folderUploadMode == .contents, !path.hasSuffix("/") else { return path }
+        return path + "/"
     }
 
     private var localUploadPathBinding: Binding<String> {
@@ -193,7 +210,10 @@ private struct ConnectionDetail: View {
 
     private var uploadConfirmationMessage: String {
         guard let pendingUploadURL else { return "전송할 항목을 선택해 주세요." }
-        return "로컬: \(pendingUploadURL.path)\n원격: \(profile.destination):\(normalizedRemoteUploadPath)\n같은 이름의 파일이 있으면 덮어쓸 수 있습니다."
+        let mode = pendingUploadIsDirectory
+            ? "\n전송 범위: \(folderUploadMode == .contents ? "폴더 안 내용만" : "폴더째")"
+            : ""
+        return "로컬: \(pendingUploadURL.path)\(mode)\n원격: \(profile.destination):\(uploadDestinationPath)\n같은 이름의 파일이 있으면 덮어쓸 수 있습니다."
     }
 
     var body: some View {
@@ -270,9 +290,12 @@ private struct ConnectionDetail: View {
                                 TextField("예: ~/uploads/ 또는 ~/uploads/report.zip", text: $remoteUploadPath)
                                     .textFieldStyle(.roundedBorder)
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text("파일: ~/uploads/ 는 원래 파일명 유지, ~/uploads/report.zip 은 report.zip 으로 저장")
-                                    Text("폴더: ~/backups/ 는 기존 폴더 안에 원래 이름으로, ~/backups/project-copy 는 대상이 없을 때 그 이름으로 생성")
-                                    Text("폴더에 보낼 때는 끝에 /를 붙이면 헷갈리지 않습니다. 원격 상위 폴더는 미리 만들어 두어야 합니다.")
+                                    Text("예: 로컬 /projects 안의 파일들을 원격 /projects/ 안에 바로 넣으려면:")
+                                    Text("1. ‘폴더 선택…’에서 로컬 /projects를 선택")
+                                    Text("2. ‘폴더 안 내용만’을 선택하고 원격 위치에 /projects/ 입력")
+                                    Text("결과: 원격 /projects/readme.txt. ‘폴더째’를 고르면 /projects/projects/readme.txt처럼 폴더가 한 단계 더 생깁니다.")
+                                    Text("파일은 원격 /projects/로 보내면 원래 파일명이 유지됩니다. /projects/new-name.zip처럼 파일명까지 쓰면 그 이름으로 저장됩니다.")
+                                    Text("폴더 위치에는 끝에 /를 붙이세요. 원격 대상 폴더는 미리 만들어 두어야 합니다.")
                                 }
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
@@ -302,6 +325,14 @@ private struct ConnectionDetail: View {
                                     .font(.callout)
                                     .foregroundStyle(SSHDeskTheme.success)
                                     .textSelection(.enabled)
+                                if values?.isDirectory == true {
+                                    Picker("폴더 전송 방식", selection: $folderUploadMode) {
+                                        Text("폴더째").tag(FolderUploadMode.folder)
+                                        Text("폴더 안 내용만").tag(FolderUploadMode.contents)
+                                    }
+                                    .pickerStyle(.segmented)
+                                    .disabled(isTransferring)
+                                }
                             }
                             HStack {
                                 Spacer()
@@ -403,6 +434,7 @@ private struct ConnectionDetail: View {
             localUploadPath = ""
             remoteUploadPath = "~/"
             pendingUploadURL = nil
+            folderUploadMode = .folder
         }
     }
 
@@ -436,8 +468,11 @@ private struct ConnectionDetail: View {
     private func prepareUpload(_ url: URL) {
         pendingUploadURL = url
         localUploadPath = url.path
+        if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+            folderUploadMode = .folder
+        }
         transferMessage = nil
-        appendTransferLog("업로드 준비: \(url.lastPathComponent) → \(profile.destination):\(normalizedRemoteUploadPath)")
+        appendTransferLog("업로드 준비: \(url.lastPathComponent) → \(profile.destination):\(uploadDestinationPath)")
     }
 
     private func confirmUpload() {
@@ -454,9 +489,11 @@ private struct ConnectionDetail: View {
         transferMessage = nil
         let values = try? url.resourceValues(forKeys: [.isDirectoryKey])
         let kind = values?.isDirectory == true ? "폴더" : "파일"
-        appendTransferLog("\(kind) 업로드 시작: \(url.lastPathComponent)")
-        appendTransferLog("대상: \(profile.destination):\(normalizedRemoteUploadPath)")
-        SSHCommands.upload(url, to: profile, remotePath: normalizedRemoteUploadPath, onOutput: appendTransferLog) { result in
+        let contentsOnly = values?.isDirectory == true && folderUploadMode == .contents
+        appendTransferLog("\(contentsOnly ? "폴더 안 내용" : kind) 업로드 시작: \(url.lastPathComponent)")
+        appendTransferLog("대상: \(profile.destination):\(uploadDestinationPath)")
+        SSHCommands.upload(url, to: profile, remotePath: uploadDestinationPath,
+                           folderContentsOnly: contentsOnly, onOutput: appendTransferLog) { result in
             after?()
             isTransferring = false
             switch result {

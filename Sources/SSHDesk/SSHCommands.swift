@@ -19,14 +19,41 @@ enum SSHCommands {
     }
 
     static func upload(_ file: URL, to profile: ConnectionProfile, remotePath: String,
+                       folderContentsOnly: Bool = false,
                        onOutput: @escaping (String) -> Void,
                        completion: @escaping (Result<Void, Error>) -> Void) {
         var arguments = scpOptions(profile)
-        let values = try? file.resourceValues(forKeys: [.isDirectoryKey])
-        if values?.isDirectory == true { arguments.append("-r") }
+        let isDirectory = (try? file.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+        var sources = [file]
+        if isDirectory && folderContentsOnly {
+            do {
+                sources = try FileManager.default.contentsOfDirectory(
+                    at: file,
+                    includingPropertiesForKeys: [.isDirectoryKey],
+                    options: []
+                )
+            } catch {
+                completion(.failure(error))
+                return
+            }
+            guard !sources.isEmpty else {
+                completion(.failure(NSError(
+                    domain: "SSHDesk",
+                    code: 2,
+                    userInfo: [NSLocalizedDescriptionKey: "선택한 폴더가 비어 있어 전송할 내용이 없습니다."]
+                )))
+                return
+            }
+        }
+        let containsDirectory = sources.contains {
+            (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+        }
+        if containsDirectory { arguments.append("-r") }
         let destinationPath = remotePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "~/" : remotePath.trimmingCharacters(in: .whitespacesAndNewlines)
-        arguments += ["--", file.path, "\(profile.destination):\(destinationPath)"]
+        arguments.append("--")
+        arguments += sources.map(\.path)
+        arguments.append("\(profile.destination):\(destinationPath)")
         runSCP(arguments, onOutput: onOutput, completion: completion)
     }
 
