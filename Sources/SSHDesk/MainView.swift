@@ -42,39 +42,43 @@ struct MainView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $selectedID) {
-                Section("저장된 서버") {
-                    ForEach(store.profiles) { profile in
-                        Label {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(profile.name).fontWeight(.medium)
-                                Text(profile.username.isEmpty ? profile.host : "\(profile.username)@\(profile.host)")
-                                    .font(.caption).foregroundStyle(.secondary)
+            VStack(spacing: 0) {
+                List(selection: $selectedID) {
+                    Section("저장된 서버") {
+                        ForEach(store.profiles) { profile in
+                            Label {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(profile.name).fontWeight(.medium)
+                                    Text(profile.username.isEmpty ? profile.host : "\(profile.username)@\(profile.host)")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            } icon: {
+                                Image(systemName: "server.rack")
+                                    .foregroundStyle(.tint)
                             }
-                        } icon: {
-                            Image(systemName: "server.rack")
-                                .foregroundStyle(.tint)
-                        }
-                        .tag(profile.id)
-                        .contextMenu {
-                            Button("편집") { edit(profile) }
-                            Button("삭제", role: .destructive) {
-                                selectedID = profile.id
-                                showingDeleteConfirmation = true
+                            .tag(profile.id)
+                            .contextMenu {
+                                Button("편집") { edit(profile) }
+                                Button("삭제", role: .destructive) {
+                                    selectedID = profile.id
+                                    showingDeleteConfirmation = true
+                                }
                             }
                         }
                     }
                 }
+                .listStyle(.sidebar)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                Divider()
+                Button { addProfile() } label: {
+                    Label("서버 추가하기", systemImage: "plus")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .padding(12)
             }
             .navigationTitle("기원 SSH 데스크")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { addProfile() } label: {
-                        Label("서버 추가", systemImage: "plus")
-                    }
-                    .help("SSH 서버 연결 정보를 추가합니다")
-                }
-            }
         } detail: {
             if let profile = selectedProfile {
                 ConnectionDetail(profile: profile,
@@ -152,15 +156,49 @@ private struct ConnectionDetail: View {
 
     @State private var downloadPath = ""
     @State private var localUploadPath = ""
+    @State private var remoteUploadPath = "~/"
+    @State private var pendingUploadURL: URL?
     @State private var isDropTarget = false
     @State private var transferDirection: TransferDirection = .upload
     @State private var isTransferring = false
     @State private var transferMessage: String?
     @State private var transferLogs: [String] = []
     @State private var showingTransferError = false
+    @State private var showingUploadConfirmation = false
+
+    private var normalizedRemoteUploadPath: String {
+        let path = remoteUploadPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        return path.isEmpty ? "~/" : path
+    }
+
+    private var localUploadPathBinding: Binding<String> {
+        Binding(
+            get: { localUploadPath },
+            set: { value in
+                localUploadPath = value
+                guard let pendingUploadURL else { return }
+                let path = URL(fileURLWithPath: (value as NSString).expandingTildeInPath).standardizedFileURL.path
+                if path != pendingUploadURL.standardizedFileURL.path {
+                    self.pendingUploadURL = nil
+                }
+            }
+        )
+    }
+
+    private var isUploadSelectionReady: Bool {
+        guard let pendingUploadURL else { return false }
+        let enteredPath = (localUploadPath as NSString).expandingTildeInPath
+        return URL(fileURLWithPath: enteredPath).standardizedFileURL.path == pendingUploadURL.standardizedFileURL.path
+    }
+
+    private var uploadConfirmationMessage: String {
+        guard let pendingUploadURL else { return "전송할 항목을 선택해 주세요." }
+        return "로컬: \(pendingUploadURL.path)\n원격: \(profile.destination):\(normalizedRemoteUploadPath)\n같은 이름의 파일이 있으면 덮어쓸 수 있습니다."
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(profile.name).font(.largeTitle.bold())
@@ -226,27 +264,54 @@ private struct ConnectionDetail: View {
 
                     if transferDirection == .upload {
                         VStack(alignment: .leading, spacing: 12) {
-                            LabeledContent("원격 업로드 위치") {
-                                Text(profile.remoteDirectory.isEmpty ? "~/" : profile.remoteDirectory)
-                                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("원격 업로드 위치")
+                                    .font(.callout.weight(.medium))
+                                TextField("예: ~/uploads/ 또는 ~/uploads/report.zip", text: $remoteUploadPath)
+                                    .textFieldStyle(.roundedBorder)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("파일: ~/uploads/ 는 원래 파일명 유지, ~/uploads/report.zip 은 report.zip 으로 저장")
+                                    Text("폴더: ~/backups/ 는 기존 폴더 안에 원래 이름으로, ~/backups/project-copy 는 대상이 없을 때 그 이름으로 생성")
+                                    Text("폴더에 보낼 때는 끝에 /를 붙이면 헷갈리지 않습니다. 원격 상위 폴더는 미리 만들어 두어야 합니다.")
+                                }
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
-                            HStack {
-                                Text("로컬 파일/폴더 선택")
-                                    .font(.callout).foregroundStyle(.secondary)
-                                Spacer()
-                                Button("파일 업로드…", systemImage: "doc") { chooseUploadFile() }
-                                    .disabled(!profile.isReady || isTransferring)
-                                Button("폴더 업로드…", systemImage: "folder") { chooseUploadFolder() }
-                                    .disabled(!profile.isReady || isTransferring)
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("로컬 파일 또는 폴더")
+                                    .font(.callout.weight(.medium))
+                                HStack {
+                                    Button("파일 선택…", systemImage: "doc") { chooseUploadFile() }
+                                        .disabled(!profile.isReady || isTransferring)
+                                    Button("폴더 선택…", systemImage: "folder") { chooseUploadFolder() }
+                                        .disabled(!profile.isReady || isTransferring)
+                                }
                             }
                             HStack(spacing: 10) {
-                                TextField("또는 로컬 경로 입력 (예: ~/Downloads/archive.zip)", text: $localUploadPath)
+                                TextField("또는 로컬 경로 (예: ~/Downloads/archive.zip)", text: localUploadPathBinding)
                                     .textFieldStyle(.roundedBorder)
-                                Button("경로 업로드") { uploadEnteredPath() }
-                                    .buttonStyle(.borderedProminent)
+                                Button("경로 확인") { prepareUploadFromEnteredPath() }
                                     .disabled(!profile.isReady || isTransferring || localUploadPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             }
-                            Label(isDropTarget ? "여기에 놓으면 업로드합니다" : "파일 또는 폴더를 이곳에 드래그 앤 드롭", systemImage: "arrow.down.doc")
+                            if let pendingUploadURL {
+                                let values = try? pendingUploadURL.resourceValues(forKeys: [.isDirectoryKey])
+                                Label("업로드 준비됨 · \(values?.isDirectory == true ? "폴더" : "파일"): \(pendingUploadURL.lastPathComponent)",
+                                      systemImage: values?.isDirectory == true ? "folder.fill" : "doc.fill")
+                                    .font(.callout)
+                                    .foregroundStyle(SSHDeskTheme.success)
+                                    .textSelection(.enabled)
+                            }
+                            HStack {
+                                Spacer()
+                                Button("업로드하기", systemImage: "arrow.up.doc.fill") {
+                                    showingUploadConfirmation = true
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(!profile.isReady || isTransferring || !isUploadSelectionReady)
+                            }
+                            Label(isDropTarget ? "놓으면 업로드 준비가 됩니다" : "파일 또는 폴더를 이곳에 드래그 앤 드롭", systemImage: "arrow.down.doc")
                                 .font(.callout)
                                 .foregroundStyle(isDropTarget ? SSHDeskTheme.accent : Color.secondary)
                                 .frame(maxWidth: .infinity)
@@ -257,6 +322,9 @@ private struct ConnectionDetail: View {
                                         .strokeBorder(SSHDeskTheme.accent.opacity(isDropTarget ? 0.8 : 0.32), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
                                 }
                                 .onDrop(of: [UTType.fileURL], isTargeted: $isDropTarget, perform: receiveDrop)
+                            Text("드롭하면 업로드 준비만 됩니다. 선택한 항목과 원격 위치를 확인한 뒤 ‘업로드하기’를 누르세요.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                     } else {
                         VStack(alignment: .leading, spacing: 10) {
@@ -316,13 +384,25 @@ private struct ConnectionDetail: View {
                 }
                 .padding(4)
             }
-            Spacer(minLength: 0)
         }
-        .padding(28)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(28)
+        }
         .alert("파일 전송 실패", isPresented: $showingTransferError) {
             Button("확인", role: .cancel) { }
         } message: {
             Text(transferMessage ?? "전송 중 오류가 발생했습니다.")
+        }
+        .confirmationDialog("이 항목을 업로드할까요?", isPresented: $showingUploadConfirmation, titleVisibility: .visible) {
+            Button("업로드 시작", role: .destructive) { confirmUpload() }
+            Button("취소", role: .cancel) { }
+        } message: {
+            Text(uploadConfirmationMessage)
+        }
+        .onChange(of: profile.id) { _ in
+            localUploadPath = ""
+            remoteUploadPath = "~/"
+            pendingUploadURL = nil
         }
     }
 
@@ -350,25 +430,33 @@ private struct ConnectionDetail: View {
         panel.canChooseDirectories = isDirectory
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        prepareUpload(url)
+    }
+
+    private func prepareUpload(_ url: URL) {
+        pendingUploadURL = url
         localUploadPath = url.path
-        guard url.startAccessingSecurityScopedResource() else {
-            runUpload(url)
-            return
+        transferMessage = nil
+        appendTransferLog("업로드 준비: \(url.lastPathComponent) → \(profile.destination):\(normalizedRemoteUploadPath)")
+    }
+
+    private func confirmUpload() {
+        guard let url = pendingUploadURL, isUploadSelectionReady else { return }
+        let needsSecurityScopeRelease = url.startAccessingSecurityScopedResource()
+        runUpload(url) {
+            if needsSecurityScopeRelease { url.stopAccessingSecurityScopedResource() }
         }
-        runUpload(url) { url.stopAccessingSecurityScopedResource() }
     }
 
     private func runUpload(_ url: URL, after: (() -> Void)? = nil) {
-        localUploadPath = url.path
         transferLogs.removeAll()
         isTransferring = true
         transferMessage = nil
         let values = try? url.resourceValues(forKeys: [.isDirectoryKey])
         let kind = values?.isDirectory == true ? "폴더" : "파일"
         appendTransferLog("\(kind) 업로드 시작: \(url.lastPathComponent)")
-        let remoteDirectory = profile.remoteDirectory.isEmpty ? "~/" : profile.remoteDirectory
-        appendTransferLog("대상: \(profile.destination):\(remoteDirectory)")
-        SSHCommands.upload(url, to: profile, onOutput: appendTransferLog) { result in
+        appendTransferLog("대상: \(profile.destination):\(normalizedRemoteUploadPath)")
+        SSHCommands.upload(url, to: profile, remotePath: normalizedRemoteUploadPath, onOutput: appendTransferLog) { result in
             after?()
             isTransferring = false
             switch result {
@@ -383,7 +471,7 @@ private struct ConnectionDetail: View {
         }
     }
 
-    private func uploadEnteredPath() {
+    private func prepareUploadFromEnteredPath() {
         let enteredPath = localUploadPath.trimmingCharacters(in: .whitespacesAndNewlines)
         let expandedPath = (enteredPath as NSString).expandingTildeInPath
         guard expandedPath.hasPrefix("/") else {
@@ -394,15 +482,14 @@ private struct ConnectionDetail: View {
             return
         }
         let url = URL(fileURLWithPath: expandedPath).standardizedFileURL
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
+        guard FileManager.default.fileExists(atPath: url.path) else {
             let message = "로컬 파일 또는 폴더를 찾지 못했습니다: \(expandedPath)"
             transferMessage = message
             appendTransferLog("실패: \(message)")
             showingTransferError = true
             return
         }
-        runUpload(url)
+        prepareUpload(url)
     }
 
     private func receiveDrop(_ providers: [NSItemProvider]) -> Bool {
@@ -436,7 +523,7 @@ private struct ConnectionDetail: View {
                     showingTransferError = true
                     return
                 }
-                runUpload(url)
+                prepareUpload(url)
             }
         }
         return true
@@ -537,7 +624,6 @@ private struct ProfileEditor: View {
                         Button("선택…") { chooseIdentityFile() }
                     }
                 }
-                TextField("업로드 기본 경로", text: $profile.remoteDirectory)
             }
             .formStyle(.grouped)
 
@@ -554,7 +640,7 @@ private struct ProfileEditor: View {
             .padding(.top, 14)
         }
         .padding(24)
-        .frame(width: 540, height: 490)
+        .frame(width: 540, height: 460)
     }
 
     private func chooseIdentityFile() {

@@ -1,0 +1,30 @@
+name: Build macOS app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-14
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build app bundle
+        run: ./scripts/package-macos.sh
+
+      - name: Create downloadable app archive
+        run: ditto -c -k --sequesterRsrc --keepParent "dist/기원 SSH 데스크.app" "dist/기원 SSH 데스크-macOS.zip"
+
+      - name: Upload app bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: 기원-SSH-데스크-macOS
+          path: dist/기원 SSH 데스크-macOS.zip
+          if-no-files-found: error
+          retention-days: 90

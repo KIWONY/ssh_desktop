@@ -18,15 +18,15 @@ enum SSHCommands {
         }
     }
 
-    static func upload(_ file: URL, to profile: ConnectionProfile,
+    static func upload(_ file: URL, to profile: ConnectionProfile, remotePath: String,
                        onOutput: @escaping (String) -> Void,
                        completion: @escaping (Result<Void, Error>) -> Void) {
         var arguments = scpOptions(profile)
         let values = try? file.resourceValues(forKeys: [.isDirectoryKey])
         if values?.isDirectory == true { arguments.append("-r") }
-        let remotePath = profile.remoteDirectory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? "~/" : profile.remoteDirectory.trimmingCharacters(in: .whitespacesAndNewlines)
-        arguments += ["--", file.path, "\(profile.destination):\(remotePath)"]
+        let destinationPath = remotePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "~/" : remotePath.trimmingCharacters(in: .whitespacesAndNewlines)
+        arguments += ["--", file.path, "\(profile.destination):\(destinationPath)"]
         runSCP(arguments, onOutput: onOutput, completion: completion)
     }
 

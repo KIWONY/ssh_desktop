@@ -7,7 +7,6 @@ struct ConnectionProfile: Identifiable, Codable, Equatable {
     var username = ""
     var port = 22
     var identityFile = ""
-    var remoteDirectory = "~/"
 
     var destination: String {
         let safeHost = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
