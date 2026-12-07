@@ -1,0 +1,23 @@
+# Swift and Xcode build output
+.build/
+.swiftpm/
+dist/
+*.app/
+*.xcuserstate
+
+# Local archives and macOS metadata
+*.zip
+.DS_Store
+
+# Local credentials and private key files
+.env
+.env.*
+*.pem
+*.p12
+*.p8
+*.key
+id_rsa
+id_ed25519
+id_ecdsa
+id_dsa
+profiles.json
