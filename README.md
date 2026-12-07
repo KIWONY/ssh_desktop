@@ -23,11 +23,20 @@ macOS SwiftUI app for saved SSH connections and simple SCP file transfers.
 
 ## Build on macOS
 
-### Download the ready-to-open app
+### Get the ready-to-open app with `git pull`
 
-Every push to `main` builds a macOS app bundle automatically. In GitHub, open **Actions → Build macOS app → latest successful run**, then download the `기원-SSH-데스크-macOS` artifact, unzip it, and open `기원 SSH 데스크.app`.
+Every push to `main` builds a macOS app bundle and publishes it back to the repository. After the **Build macOS app** workflow finishes successfully, run this in the repository folder on your Mac:
 
-The artifact is not notarized. macOS may ask you to confirm the first launch; use **Open** from the app's Finder context menu if Gatekeeper blocks it.
+```sh
+git pull
+open "dist/기원 SSH 데스크.app"
+```
+
+You can also open `dist/기원 SSH 데스크.app` in Finder. If you run `git pull` before the workflow finishes, run it once more after the workflow succeeds. Git keeps previous app versions in its history, so the repository grows as new app builds are published.
+
+The workflow also keeps a downloadable `기원-SSH-데스크-macOS` artifact under **GitHub → Actions → Build macOS app → latest successful run**.
+
+The app is built for Apple Silicon Macs and is not notarized. macOS may ask you to confirm the first launch; use **Open** from the app's Finder context menu if Gatekeeper blocks it.
 
 ### Build from source
 
