@@ -11,6 +11,7 @@ macOS SwiftUI app for saved SSH connections and simple SCP file transfers.
 - Prepare an upload by choosing a local file or folder, entering its absolute path or `~/` path, or dragging it onto the upload area; confirm the destination before transfer.
 - Set the remote upload location in the transfer panel, with examples for directories (trailing `/`) and file names.
 - Show timestamped SCP output and transfer results in a live log panel; logs stay in the current app session and are not written to disk.
+- Reset transfer paths, file selections, status, and logs without changing the saved server profile.
 - Use native macOS controls with a calm blue accent, rounded information cards, and clear success/error colors.
 - Keep saved profiles in `~/Library/Application Support/SSHDesk/profiles.json` with restricted file permissions.
 - Use the system OpenSSH configuration and `ssh-agent`; the app does not store passwords or private keys.
@@ -19,7 +20,13 @@ macOS SwiftUI app for saved SSH connections and simple SCP file transfers.
 
 - SSH and SCP connections go directly from the Mac to the host selected in the app; the app has no backend, telemetry, or remote sync.
 - Uploaded files go to that selected server. Downloaded files go from that server to the local folder selected by the user.
-- Profiles stay in the Mac's Application Support folder, and transfer logs stay in memory for the current app session.
+- Transfer logs stay in memory for the current app session.
+
+## Local storage and privacy
+
+Saved server profiles are stored on the Mac at `~/Library/Application Support/SSHDesk/profiles.json`. The file contains each profile's display name, host, username, port, and SSH key file path. It does not contain passwords or private key contents. When it creates the profile folder, the app requests owner-only access (`0700`); saved profile files are set to owner-only access (`0600`).
+
+Publishing this path in the README is safe: `~` stands for the current Mac user's home folder, and the path does not reveal an actual account name, server address, or key contents. Do not publish `profiles.json` itself, since it contains connection details and the local paths to key files. The repository ignores `profiles.json` and common private-key file names.
 
 ## Build on macOS
 

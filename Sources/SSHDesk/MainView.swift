@@ -275,6 +275,15 @@ private struct ConnectionDetail: View {
 
             GroupBox("파일 전송 · SCP") {
                 VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Spacer()
+                        Button("전송 입력값 초기화", systemImage: "arrow.counterclockwise") {
+                            resetTransferFields()
+                        }
+                        .disabled(isTransferring)
+                        .help("파일 경로, 원격 위치, 로그를 초기화합니다. 서버 접속 정보는 유지됩니다.")
+                    }
+
                     Picker("전송 방향", selection: $transferDirection) {
                         Text("로컬 → 원격").tag(TransferDirection.upload)
                         Text("원격 → 로컬").tag(TransferDirection.download)
@@ -436,6 +445,21 @@ private struct ConnectionDetail: View {
             pendingUploadURL = nil
             folderUploadMode = .folder
         }
+    }
+
+    private func resetTransferFields() {
+        guard !isTransferring else { return }
+        transferDirection = .upload
+        downloadPath = ""
+        localUploadPath = ""
+        remoteUploadPath = "~/"
+        pendingUploadURL = nil
+        folderUploadMode = .folder
+        isDropTarget = false
+        transferMessage = nil
+        transferLogs.removeAll()
+        showingTransferError = false
+        showingUploadConfirmation = false
     }
 
     private func connect() {
