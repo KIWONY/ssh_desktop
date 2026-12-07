@@ -45,6 +45,8 @@ The workflow also keeps a downloadable `기원-SSH-데스크-macOS` artifact und
 
 The app is built for Apple Silicon Macs and is not notarized. macOS may ask you to confirm the first launch; use **Open** from the app's Finder context menu if Gatekeeper blocks it.
 
+The build job has read-only repository access and does not persist checkout credentials. A separate publishing job is the only job with `contents: write`; it also does not persist checkout credentials, and only its final push step receives the token as an environment variable. The publishing job does not run the project build script. The workflow runs for `main` changes and manual runs on `main`, not for pull requests. GitHub Actions dependencies are pinned to specific commit IDs.
+
 ### Build from source
 
 This requires Xcode Command Line Tools and macOS 13 or newer:
