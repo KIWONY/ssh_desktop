@@ -5,6 +5,7 @@ macOS SwiftUI app for saved SSH connections and simple SCP file transfers.
 ## Features
 
 - Save server name, host, username, port, and SSH key path.
+- Choose either key file / `ssh-agent` authentication or password authentication for each server. Passwords are requested when connecting and are never saved.
 - Open an interactive SSH session in macOS Terminal.
 - Upload local files or folders and download remote files or folders with recursive `scp` support. File and folder actions are shown separately in both directions.
 - For folder uploads, choose between sending the folder itself and sending only the items inside it. The transfer panel explains exactly where each choice lands on the remote server.
@@ -24,7 +25,7 @@ macOS SwiftUI app for saved SSH connections and simple SCP file transfers.
 
 ## Local storage and privacy
 
-Saved server profiles are stored on the Mac at `~/Library/Application Support/SSHDesk/profiles.json`. The file contains each profile's display name, host, username, port, and SSH key file path. It does not contain passwords or private key contents. When it creates the profile folder, the app requests owner-only access (`0700`); saved profile files are set to owner-only access (`0600`).
+Saved server profiles are stored on the Mac at `~/Library/Application Support/SSHDesk/profiles.json`. The file contains each profile's display name, host, username, port, authentication method, and SSH key file path. It does not contain passwords or private key contents. When it creates the profile folder, the app requests owner-only access (`0700`); saved profile files are set to owner-only access (`0600`).
 
 Publishing this path in the README is safe: `~` stands for the current Mac user's home folder, and the path does not reveal an actual account name, server address, or key contents. Do not publish `profiles.json` itself, since it contains connection details and the local paths to key files. The repository ignores `profiles.json` and common private-key file names.
 
@@ -56,4 +57,4 @@ This requires Xcode Command Line Tools and macOS 13 or newer:
 open "dist/기원 SSH 데스크.app"
 ```
 
-The first SSH connection may prompt for host-key confirmation in Terminal. Key passphrases are handled by `ssh-agent` or macOS's SSH tooling. SCP runs in batch mode and expects key or agent authentication.
+The first SSH connection asks you to confirm the server's host-key fingerprint. Terminal connections show this prompt in Terminal; SCP connections use a macOS confirmation dialog. Password authentication prompts in Terminal for SSH and a secure macOS dialog for SCP. Passwords are not saved. Key passphrases are handled by `ssh-agent` or macOS's SSH tooling.

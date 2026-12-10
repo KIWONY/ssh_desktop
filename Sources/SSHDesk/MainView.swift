@@ -248,9 +248,14 @@ private struct ConnectionDetail: View {
                     ProfileInfoRow(label: "호스트", value: profile.host)
                     ProfileInfoRow(label: "사용자 이름", value: profile.username)
                     ProfileInfoRow(label: "포트", value: String(profile.port))
-                    ProfileInfoRow(label: "키 파일", value: profile.identityFile.isEmpty ? "기본 SSH 설정 / ssh-agent" : profile.identityFile)
+                    ProfileInfoRow(label: "인증 방식", value: profile.authenticationMethod == .password ? "비밀번호 (연결할 때 입력)" : "키 파일 / ssh-agent")
+                    if profile.authenticationMethod == .keyFile {
+                        ProfileInfoRow(label: "키 파일", value: profile.identityFile.isEmpty ? "기본 SSH 설정 / ssh-agent" : profile.identityFile)
+                    }
                     Divider()
-                    Label("비밀번호와 개인 키 내용은 저장하지 않습니다.", systemImage: "lock.fill")
+                    Label(profile.authenticationMethod == .password
+                          ? "비밀번호는 저장하지 않으며 연결할 때마다 입력합니다."
+                          : "개인 키 내용은 저장하지 않습니다. 선택한 키 파일의 경로만 저장합니다.", systemImage: "lock.fill")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -678,18 +683,34 @@ private struct ProfileEditor: View {
                     .textContentType(.username)
                 TextField("포트", value: $profile.port, format: .number)
                     .frame(maxWidth: 120)
-                LabeledContent("개인 키") {
-                    HStack {
-                        TextField("기본 키 또는 ssh-agent", text: $profile.identityFile)
-                            .textFieldStyle(.roundedBorder)
-                        Button("선택…") { chooseIdentityFile() }
+                Picker("인증 방식", selection: $profile.authenticationMethod) {
+                    Text("키 파일 / ssh-agent").tag(SSHAuthenticationMethod.keyFile)
+                    Text("비밀번호").tag(SSHAuthenticationMethod.password)
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: profile.authenticationMethod) { method in
+                    if method == .password { profile.identityFile = "" }
+                }
+                if profile.authenticationMethod == .password {
+                    Text("비밀번호는 Terminal 또는 보안 입력 창에서 연결할 때마다 입력합니다. 앱은 저장하지 않습니다.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    LabeledContent("개인 키") {
+                        HStack {
+                            TextField("기본 키 또는 ssh-agent", text: $profile.identityFile)
+                                .textFieldStyle(.roundedBorder)
+                            Button("선택…") { chooseIdentityFile() }
+                        }
                     }
                 }
             }
             .formStyle(.grouped)
 
             HStack {
-                Text("암호는 저장하지 않습니다. 키 인증 또는 ssh-agent를 사용하세요.")
+                Text(profile.authenticationMethod == .password
+                     ? "비밀번호를 저장하지 않습니다. 연결할 때마다 입력합니다."
+                     : "키 파일의 경로만 저장하고 개인 키 내용은 저장하지 않습니다.")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("취소", action: onCancel).keyboardShortcut(.cancelAction)
@@ -701,7 +722,7 @@ private struct ProfileEditor: View {
             .padding(.top, 14)
         }
         .padding(24)
-        .frame(width: 540, height: 460)
+        .frame(width: 540, height: 500)
     }
 
     private func chooseIdentityFile() {

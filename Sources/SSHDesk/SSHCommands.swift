@@ -4,7 +4,14 @@ import Foundation
 enum SSHCommands {
     static func openTerminal(for profile: ConnectionProfile) throws {
         var arguments = ["/usr/bin/ssh", "-tt", "-p", String(profile.port)]
-        if !profile.identityFile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if profile.authenticationMethod == .password {
+            arguments += ["-o", "BatchMode=no",
+                          "-o", "PubkeyAuthentication=no",
+                          "-o", "PasswordAuthentication=yes",
+                          "-o", "KbdInteractiveAuthentication=yes",
+                          "-o", "NumberOfPasswordPrompts=1",
+                          "-o", "PreferredAuthentications=password,keyboard-interactive"]
+        } else if !profile.identityFile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             arguments += ["-i", profile.identityFile]
         }
         arguments += ["--", profile.destination]
@@ -54,7 +61,7 @@ enum SSHCommands {
         arguments.append("--")
         arguments += sources.map(\.path)
         arguments.append("\(profile.destination):\(destinationPath)")
-        runSCP(arguments, onOutput: onOutput, completion: completion)
+        runSCP(arguments, for: profile, onOutput: onOutput, completion: completion)
     }
 
     static func download(_ remotePath: String, from profile: ConnectionProfile, to localURL: URL,
@@ -65,18 +72,30 @@ enum SSHCommands {
         if recursive { arguments.append("-r") }
         arguments += ["--", "\(profile.destination):\(remotePath)"]
         arguments.append(localURL.path)
-        runSCP(arguments, onOutput: onOutput, completion: completion)
+        runSCP(arguments, for: profile, onOutput: onOutput, completion: completion)
     }
 
     private static func scpOptions(_ profile: ConnectionProfile) -> [String] {
-        var arguments = ["-v", "-P", String(profile.port), "-o", "BatchMode=yes"]
-        if !profile.identityFile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        var arguments = ["-v", "-P", String(profile.port)]
+        if profile.authenticationMethod == .password {
+            arguments += ["-o", "BatchMode=no",
+                          "-o", "PubkeyAuthentication=no",
+                          "-o", "PasswordAuthentication=yes",
+                          "-o", "KbdInteractiveAuthentication=yes",
+                          "-o", "NumberOfPasswordPrompts=1",
+                          "-o", "PreferredAuthentications=password,keyboard-interactive"]
+        } else {
+            arguments += ["-o", "BatchMode=yes"]
+        }
+        if profile.authenticationMethod == .keyFile,
+           !profile.identityFile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             arguments += ["-i", profile.identityFile]
         }
         return arguments
     }
 
     private static func runSCP(_ arguments: [String],
+                               for profile: ConnectionProfile,
                                onOutput: @escaping (String) -> Void,
                                completion: @escaping (Result<Void, Error>) -> Void) {
         let process = Process()
@@ -85,6 +104,21 @@ enum SSHCommands {
         process.arguments = arguments
         process.standardOutput = output
         process.standardError = output
+        if profile.authenticationMethod == .password {
+            guard let helperURL = askPassHelperURL else {
+                completion(.failure(NSError(
+                    domain: "SSHDesk",
+                    code: 3,
+                    userInfo: [NSLocalizedDescriptionKey: "비밀번호 입력 도구를 찾을 수 없습니다. 앱을 다시 설치해 주세요."]
+                )))
+                return
+            }
+            var environment = ProcessInfo.processInfo.environment
+            environment["SSH_ASKPASS"] = helperURL.path
+            environment["SSH_ASKPASS_REQUIRE"] = "force"
+            process.environment = environment
+            process.standardInput = FileHandle.nullDevice
+        }
 
         do {
             try process.run()
@@ -128,6 +162,15 @@ enum SSHCommands {
         } catch {
             completion(.failure(error))
         }
+    }
+
+    private static var askPassHelperURL: URL? {
+        let candidates = [
+            Bundle.main.resourceURL?.appendingPathComponent("ssh-askpass.sh"),
+            URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+                .appendingPathComponent("scripts/ssh-askpass.sh")
+        ].compactMap { $0 }
+        return candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) }
     }
 
     private static func shellQuote(_ value: String) -> String {

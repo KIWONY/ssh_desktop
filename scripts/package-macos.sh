@@ -11,6 +11,8 @@ swift build -c release
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 cp .build/release/SSHDesk "$APP_DIR/Contents/MacOS/SSHDesk"
+cp scripts/ssh-askpass.sh "$APP_DIR/Contents/Resources/ssh-askpass.sh"
+chmod 755 "$APP_DIR/Contents/Resources/ssh-askpass.sh"
 cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
